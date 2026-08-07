@@ -1,0 +1,84 @@
+# claude-usage-tray
+
+Ícone na bandeja do Windows (perto do relógio) que mostra quanto da sua cota do Claude você já usou na janela de 5 horas, quanto ainda está disponível e quanto tempo falta para a janela resetar — sem precisar abrir o claude.ai toda hora.
+
+*(English version below.)*
+
+## O que ele faz
+
+- Ícone em forma de anel que se preenche conforme o uso: verde → amarelo → vermelho (limiares configuráveis). Cinza indica erro de conexão/autenticação.
+- Tooltip ao passar o mouse: `5h: 34% usado · reseta 16:00 (2h13)` e, na segunda linha, o uso semanal (`7d: 12% usado`).
+- Notificações do Windows ao cruzar limiares de uso (padrão: 50%, 80% e 95%) e quando uma nova janela de 5h começa.
+- Menu (clique direito no ícone): atualizar agora, abrir a página de uso do claude.ai, abrir as configurações, sair.
+- Interface em português ou inglês (detecta o idioma do Windows automaticamente).
+
+## Como ele obtém os dados
+
+O app tenta duas fontes, nesta ordem:
+
+1. **Credenciais do Claude Code** (`%USERPROFILE%\.claude\.credentials.json`): usa o token local do Claude Code para consultar o mesmo endpoint que alimenta o comando `/usage`. Não requer nenhuma configuração — basta ter o Claude Code instalado e logado.
+2. **Cookie do claude.ai** (fallback): se você não usa o Claude Code, copie o cookie `sessionKey` do navegador (F12 → Application → Cookies → `https://claude.ai` → `sessionKey`) e cole no campo `session_cookie` das configurações. O cookie expira de tempos em tempos e precisa ser atualizado.
+
+O token/cookie nunca sai da sua máquina: as únicas requisições feitas são para `api.anthropic.com` e `claude.ai`.
+
+> **Aviso:** esses endpoints não são oficialmente documentados pela Anthropic e podem mudar sem aviso. O parser é defensivo, mas se algo quebrar, abra uma issue.
+
+## Instalação
+
+### Opção 1 — binário pronto
+
+Baixe o `claude-usage-tray.exe` da página de [Releases](../../releases) e execute. Não precisa de instalador.
+
+### Opção 2 — compilar do código
+
+Requer [Rust](https://rustup.rs/):
+
+```
+cargo build --release
+```
+
+O executável fica em `target\release\claude-usage-tray.exe`.
+
+### Iniciar com o Windows
+
+Pressione `Win+R`, digite `shell:startup`, Enter — e coloque um atalho do `claude-usage-tray.exe` na pasta que abrir.
+
+## Configuração
+
+O arquivo `config.json` fica em `%APPDATA%\claude-usage-tray\` (criado na primeira execução; acessível pelo menu do ícone → Abrir configurações). Reinicie o app após editar.
+
+| Campo | Padrão | Descrição |
+|---|---|---|
+| `language` | `"auto"` | `"pt"`, `"en"` ou `"auto"` (idioma do Windows) |
+| `poll_interval_secs` | `180` | Intervalo entre consultas, em segundos (mínimo 60; abaixo de 180 pode causar HTTP 429) |
+| `notify_thresholds` | `[50, 80, 95]` | Notifica ao cruzar cada percentual de uso |
+| `notify_on_reset` | `true` | Notifica quando uma nova janela de 5h começa |
+| `icon_yellow_at` | `60` | Percentual em que o ícone fica amarelo |
+| `icon_red_at` | `85` | Percentual em que o ícone fica vermelho |
+| `credentials_path` | `null` | Caminho alternativo para o `.credentials.json` do Claude Code |
+| `session_cookie` | `null` | Cookie `sessionKey` do claude.ai (fallback) |
+| `claude_user_agent` | `"claude-code/2.0.0"` | User-Agent enviado ao endpoint de uso |
+
+## Solução de problemas
+
+- **Ícone cinza com "credentials (...)" no tooltip** — o Claude Code não está instalado/logado nesta máquina. Configure o `session_cookie` ou instale o Claude Code.
+- **"token expired"** — abra o Claude Code uma vez para renovar o token, ou use o cookie.
+- **HTTP 429** — aumente o `poll_interval_secs`.
+- **HTTP 401/403** — token ou cookie expirado/inválido.
+- As notificações aparecem com o nome "Windows PowerShell" — é uma limitação de apps sem instalador registrado no Windows.
+
+---
+
+## English
+
+Windows tray app that shows how much of your Claude 5-hour usage window you've used, how much is left, and when the window resets — so you don't have to keep opening claude.ai/settings/usage.
+
+**Data sources** (tried in order): Claude Code's local credentials (`%USERPROFILE%\.claude\.credentials.json`, same endpoint as the `/usage` command — zero config), or your claude.ai `sessionKey` cookie as a fallback (DevTools → Application → Cookies). Your token/cookie never leaves your machine; the only requests go to `api.anthropic.com` and `claude.ai`. These endpoints are not officially documented and may change.
+
+**Install:** grab `claude-usage-tray.exe` from [Releases](../../releases), or build with `cargo build --release`. To start with Windows, drop a shortcut into `shell:startup`.
+
+**Configure:** `%APPDATA%\claude-usage-tray\config.json` (see the table above — field names are self-explanatory). Restart the app after editing.
+
+## Licença / License
+
+[MIT](LICENSE)

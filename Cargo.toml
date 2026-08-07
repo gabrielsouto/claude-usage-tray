@@ -1,0 +1,29 @@
+[package]
+name = "claude-usage-tray"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Windows tray app that shows how much of your Claude 5-hour usage window you've used, and when it resets"
+license = "MIT"
+repository = "https://github.com/gabrielsouto/claude-usage-tray"
+keywords = ["claude", "anthropic", "tray", "usage", "windows"]
+categories = ["gui"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2.12", features = ["json"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dirs = "5"
+open = "5"
+
+[target.'cfg(windows)'.dependencies]
+tray-icon = { version = "0.24", default-features = false }
+tao = "0.34"
+tauri-winrt-notification = "0.7"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"
