@@ -28,6 +28,10 @@ pub struct Config {
     /// User-Agent sent to the OAuth usage endpoint. Without a
     /// `claude-code/...` UA the endpoint rate-limits aggressively.
     pub claude_user_agent: String,
+    /// OAuth token endpoint used to refresh an expired access token.
+    /// Configurable because Anthropic has moved it before (it used to be
+    /// on console.anthropic.com).
+    pub oauth_token_url: String,
 }
 
 impl Default for Config {
@@ -42,6 +46,7 @@ impl Default for Config {
             credentials_path: None,
             session_cookie: None,
             claude_user_agent: "claude-code/2.0.0".into(),
+            oauth_token_url: "https://platform.claude.com/v1/oauth/token".into(),
         }
     }
 }

@@ -48,8 +48,16 @@ fn agent() -> ureq::Agent {
         .build()
 }
 
+/// Claude Code's public OAuth client id (same one the CLI uses).
+const OAUTH_CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+
 /// Reads Claude Code's credentials file and calls the same endpoint that
 /// powers the `/usage` command in Claude Code.
+///
+/// Claude Code only refreshes its access token when it itself makes a
+/// request, so the token on disk is routinely expired between sessions.
+/// We therefore keep our own refreshed copy in the app's config dir — we
+/// never write to Claude Code's file, to avoid racing with the CLI.
 fn fetch_oauth(cfg: &Config) -> Result<Snapshot, String> {
     let path = cfg.credentials_file();
     let raw = std::fs::read_to_string(&path)
@@ -57,24 +65,146 @@ fn fetch_oauth(cfg: &Config) -> Result<Snapshot, String> {
     let creds: Value =
         serde_json::from_str(&raw).map_err(|e| format!("credentials JSON: {e}"))?;
     let oauth = creds.get("claudeAiOauth").unwrap_or(&creds);
-    let token = oauth
+    let file_token = oauth
         .get("accessToken")
         .and_then(Value::as_str)
-        .ok_or("accessToken not found in credentials file")?;
-    if let Some(exp_ms) = oauth.get("expiresAt").and_then(Value::as_i64) {
-        if Utc::now().timestamp_millis() > exp_ms {
-            return Err("Claude Code token expired — open Claude Code once to refresh it".into());
+        .ok_or("accessToken not found in credentials file")?
+        .to_string();
+    let file_expires = oauth.get("expiresAt").and_then(Value::as_i64).unwrap_or(0);
+    let now_ms = Utc::now().timestamp_millis();
+    // Treat tokens expiring within a minute as already expired.
+    let file_valid = file_expires == 0 || file_expires > now_ms + 60_000;
+
+    // Order of preference: fresh token on disk → our cached refresh → a
+    // newly refreshed token.
+    let mut candidates: Vec<String> = Vec::new();
+    if file_valid {
+        candidates.push(file_token.clone());
+    }
+    if let Some(t) = cached_token() {
+        candidates.push(t);
+    }
+    if !file_valid {
+        candidates.push(file_token.clone());
+    }
+
+    let mut last_err = String::from("no usable token");
+    for token in candidates {
+        match call_usage(cfg, &token) {
+            Ok(v) => return Ok(snapshot_from(&v, "claude-code")),
+            Err(e) => {
+                last_err = e;
+                if !last_err.starts_with("HTTP 401") && !last_err.starts_with("HTTP 403") {
+                    return Err(last_err); // network error / 429: refreshing won't help
+                }
+            }
         }
     }
-    let resp = agent()
+
+    // Every token was rejected — refresh. The endpoint rotates refresh
+    // tokens, so prefer the one we cached from the last refresh and fall
+    // back to Claude Code's file.
+    let file_refresh = oauth.get("refreshToken").and_then(Value::as_str);
+    let refreshes: Vec<String> = cached_refresh()
+        .into_iter()
+        .chain(file_refresh.map(str::to_string))
+        .collect();
+    if refreshes.is_empty() {
+        return Err(format!("{last_err}; no refreshToken available"));
+    }
+    let mut refresh_err = String::new();
+    for r in refreshes {
+        match refresh_token(cfg, &r) {
+            Ok(fresh) => return call_usage(cfg, &fresh).map(|v| snapshot_from(&v, "claude-code")),
+            Err(e) => refresh_err = e,
+        }
+    }
+    Err(format!(
+        "token expired and refresh failed ({refresh_err}) — open Claude Code once, or set session_cookie"
+    ))
+}
+
+fn call_usage(cfg: &Config, token: &str) -> Result<Value, String> {
+    agent()
         .get("https://api.anthropic.com/api/oauth/usage")
         .set("Authorization", &format!("Bearer {token}"))
         .set("anthropic-beta", "oauth-2025-04-20")
         .set("User-Agent", &cfg.claude_user_agent)
         .call()
-        .map_err(describe_http)?;
-    let v: Value = resp.into_json().map_err(|e| format!("usage JSON: {e}"))?;
-    Ok(snapshot_from(&v, "claude-code"))
+        .map_err(describe_http)?
+        .into_json()
+        .map_err(|e| format!("usage JSON: {e}"))
+}
+
+fn token_cache_path() -> std::path::PathBuf {
+    Config::dir().join("token-cache.json")
+}
+
+fn read_cache() -> Option<Value> {
+    serde_json::from_str(&std::fs::read_to_string(token_cache_path()).ok()?).ok()
+}
+
+/// Returns our cached access token if it is still valid.
+fn cached_token() -> Option<String> {
+    let v = read_cache()?;
+    let exp = v.get("expires_at_ms").and_then(Value::as_i64)?;
+    if exp <= Utc::now().timestamp_millis() + 60_000 {
+        return None;
+    }
+    v.get("access_token")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// The most recent refresh token we were issued. Refresh tokens rotate,
+/// so this one is newer than the copy in Claude Code's file.
+fn cached_refresh() -> Option<String> {
+    read_cache()?
+        .get("refresh_token")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// Exchanges a refresh token for a new access token and caches it.
+///
+/// The endpoint must be form-encoded (it can hang on `application/json`)
+/// and is slow — 40–60s responses are normal — hence the long timeout.
+fn refresh_token(cfg: &Config, refresh: &str) -> Result<String, String> {
+    let v: Value = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(120))
+        .build()
+        .post(&cfg.oauth_token_url)
+        .set("User-Agent", &cfg.claude_user_agent)
+        .send_form(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh),
+            ("client_id", OAUTH_CLIENT_ID),
+        ])
+        .map_err(describe_http)?
+        .into_json()
+        .map_err(|e| format!("refresh JSON: {e}"))?;
+    let access = v
+        .get("access_token")
+        .and_then(Value::as_str)
+        .ok_or("refresh response had no access_token")?
+        .to_string();
+    let ttl = v.get("expires_in").and_then(Value::as_i64).unwrap_or(3600);
+    // Keep the rotated refresh token; fall back to the one we just used.
+    let new_refresh = v
+        .get("refresh_token")
+        .and_then(Value::as_str)
+        .unwrap_or(refresh);
+    let _ = std::fs::create_dir_all(Config::dir());
+    let _ = std::fs::write(
+        token_cache_path(),
+        serde_json::json!({
+            "access_token": access,
+            "refresh_token": new_refresh,
+            "expires_at_ms": Utc::now().timestamp_millis() + ttl * 1000,
+        })
+        .to_string(),
+    );
+    Ok(access)
 }
 
 /// Fallback: claude.ai internal API using the `sessionKey` cookie.

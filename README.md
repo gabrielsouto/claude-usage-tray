@@ -16,7 +16,7 @@
 
 O app tenta duas fontes, nesta ordem:
 
-1. **Credenciais do Claude Code** (`%USERPROFILE%\.claude\.credentials.json`): usa o token local do Claude Code para consultar o mesmo endpoint que alimenta o comando `/usage`. Não requer nenhuma configuração — basta ter o Claude Code instalado e logado.
+1. **Credenciais do Claude Code** (`%USERPROFILE%\.claude\.credentials.json`): usa o token local do Claude Code para consultar o mesmo endpoint que alimenta o comando `/usage`. Não requer nenhuma configuração — basta ter o Claude Code instalado e logado. O token do Claude Code expira com frequência (ele só se renova quando o próprio Claude Code faz uma requisição), então o app renova o token sozinho usando o `refreshToken` e guarda a cópia renovada em `%APPDATA%\claude-usage-tray\token-cache.json` — o arquivo do Claude Code nunca é modificado.
 2. **Cookie do claude.ai** (fallback): se você não usa o Claude Code, copie o cookie `sessionKey` do navegador (F12 → Application → Cookies → `https://claude.ai` → `sessionKey`) e cole no campo `session_cookie` das configurações. O cookie expira de tempos em tempos e precisa ser atualizado.
 
 O token/cookie nunca sai da sua máquina: as únicas requisições feitas são para `api.anthropic.com` e `claude.ai`.
@@ -58,11 +58,12 @@ O arquivo `config.json` fica em `%APPDATA%\claude-usage-tray\` (criado na primei
 | `credentials_path` | `null` | Caminho alternativo para o `.credentials.json` do Claude Code |
 | `session_cookie` | `null` | Cookie `sessionKey` do claude.ai (fallback) |
 | `claude_user_agent` | `"claude-code/2.0.0"` | User-Agent enviado ao endpoint de uso |
+| `oauth_token_url` | `"https://platform.claude.com/v1/oauth/token"` | Endpoint de renovação do token (configurável porque a Anthropic já mudou esse domínio) |
 
 ## Solução de problemas
 
 - **Ícone cinza com "credentials (...)" no tooltip** — o Claude Code não está instalado/logado nesta máquina. Configure o `session_cookie` ou instale o Claude Code.
-- **"token expired"** — abra o Claude Code uma vez para renovar o token, ou use o cookie.
+- **"token expired and refresh failed"** — a renovação automática não passou (a Anthropic pode bloquear requisições que não vêm de navegador). Configure o `session_cookie`, que é a alternativa que não depende do Claude Code, ou abra o Claude Code uma vez.
 - **HTTP 429** — aumente o `poll_interval_secs`.
 - **HTTP 401/403** — token ou cookie expirado/inválido.
 - As notificações aparecem com o nome "Windows PowerShell" — é uma limitação de apps sem instalador registrado no Windows.
