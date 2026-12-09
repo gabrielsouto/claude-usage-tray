@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code usage</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --ring: rgba(11,11,11,0.10);
+  --wash: rgba(11,11,11,0.04);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+  --other: #a3a3a3;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --ring: rgba(255,255,255,0.10);
+    --wash: rgba(255,255,255,0.05);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+    --other: #6b6b6b;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+.sub { color: var(--ink-2); font-size: 13px; }
+header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 2px; }
+.seg button {
+  border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px;
+  padding: 5px 11px; border-radius: 6px; cursor: pointer;
+}
+.seg button:hover { background: var(--wash); color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+select {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--ring); border-radius: 8px; padding: 6px 8px;
+}
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.tiles { display: grid; grid-template-columns: minmax(320px, 1.3fr) repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile.hero { grid-row: span 2; display: flex; flex-direction: column; justify-content: center; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 24px; font-weight: 600; margin-top: 4px; white-space: nowrap; }
+.tile.hero .value { font-size: 48px; line-height: 1.05; }
+.tile .note { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid2 .card { margin-bottom: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.baseline { stroke: var(--axis); stroke-width: 1; }
+.hit { fill: transparent; }
+.hit:hover { fill: var(--wash); }
+.f1 { fill: var(--s1); } .f2 { fill: var(--s2); } .f3 { fill: var(--s3); } .f4 { fill: var(--s4); }
+.f5 { fill: var(--s5); } .f6 { fill: var(--s6); } .f7 { fill: var(--s7); } .f8 { fill: var(--s8); }
+.f0 { fill: var(--other); }
+.b1 { background: var(--s1); } .b2 { background: var(--s2); } .b3 { background: var(--s3); } .b4 { background: var(--s4); }
+.b5 { background: var(--s5); } .b6 { background: var(--s6); } .b7 { background: var(--s7); } .b8 { background: var(--s8); }
+.b0 { background: var(--other); }
+.bars { display: grid; grid-template-columns: minmax(90px, 200px) 1fr auto; gap: 8px 12px; align-items: center; font-size: 13px; }
+.bars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.bars .track { height: 14px; }
+.bars .bar { height: 14px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.bars .val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bars .val small { color: var(--ink-2); margin-left: 6px; }
+.bars > [data-t] { cursor: default; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--ink-2); font-weight: 500; border-bottom: 1px solid var(--grid); padding: 6px 8px; white-space: nowrap; }
+td { border-bottom: 1px solid var(--grid); padding: 6px 8px; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.proj { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+tbody tr:hover { background: var(--wash); }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+.scroll { max-height: 360px; overflow: auto; margin-top: 8px; }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; min-width: 160px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+}
+#tip .t { font-weight: 600; margin-bottom: 4px; }
+#tip .r { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+#tip .r .k { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+#tip .r .v { font-variant-numeric: tabular-nums; }
+#tip .tot { border-top: 1px solid var(--grid); margin-top: 4px; padding-top: 4px; }
+.empty { color: var(--ink-2); padding: 24px 0; text-align: center; }
+footer { color: var(--ink-2); font-size: 12px; margin-top: 20px; }
+@media (max-width: 900px) {
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  .tile.hero { grid-column: 1 / -1; grid-row: auto; }
+  .grid2 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 id="title"></h1>
+      <div class="sub" id="meta"></div>
+    </div>
+  </header>
+
+  <div class="filters">
+    <div class="seg" id="range"></div>
+    <select id="model" aria-label="model"></select>
+    <div class="seg" id="metric"></div>
+  </div>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="card">
+    <div class="card-head">
+      <div><h2 id="h-daily"></h2><div class="sub" id="s-daily"></div></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div id="daily"></div>
+    <details>
+      <summary id="t-table"></summary>
+      <div class="scroll"><table id="daily-table"></table></div>
+    </details>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <div class="card-head"><div><h2 id="h-hourly"></h2><div class="sub" id="s-hourly"></div></div></div>
+      <div id="hourly"></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><h2 id="h-models"></h2><div class="sub" id="s-models"></div></div></div>
+      <div id="models"></div>
+    </section>
+  </div>
+  <div style="height:16px"></div>
+
+  <section class="card">
+    <div class="card-head"><div><h2 id="h-projects"></h2><div class="sub" id="s-projects"></div></div></div>
+    <div id="projects"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2 id="h-sessions"></h2><div class="sub" id="s-sessions"></div></div></div>
+    <div class="scroll" style="max-height:480px"><table id="sessions"></table></div>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const D = /*__DATA__*/null;
+
+const STR = {
+  pt: {
+    title: 'Uso do Claude Code',
+    meta: (d, f, m) => `Gerado em ${d} · ${f} arquivos de conversa · ${m} mensagens`,
+    today: 'Hoje', d7: '7 dias', d30: '30 dias', d90: '90 dias', all: 'Tudo',
+    allModels: 'Todos os modelos',
+    mCost: 'Custo', mOut: 'Tokens de saída', mTok: 'Todos os tokens',
+    cost: 'Custo estimado (preço de API)', costNote: 'Quanto custaria pela API; não é o que você paga na assinatura',
+    messages: 'Mensagens', sessions: 'Sessões', out: 'Tokens de saída',
+    inWrite: 'Entrada + escrita de cache', cacheRead: 'Leitura de cache',
+    daily: 'Por dia', dailySub: 'Empilhado por modelo',
+    hourly: 'Por hora do dia', hourlySub: 'Horário local, soma do período',
+    models: 'Por modelo', modelsSub: 'Participação no período',
+    projects: 'Por projeto', projectsSub: 'Pasta de trabalho de cada sessão; os 15 maiores',
+    sessionsH: 'Sessões', sessionsSub: 'As 30 maiores do período',
+    table: 'Ver como tabela',
+    day: 'Dia', project: 'Projeto', start: 'Início', last: 'Última atividade', model: 'Modelo',
+    total: 'Total', other: 'Outros', none: 'Nenhum uso neste período.',
+    input: 'Entrada', cacheW: 'Escrita de cache', cacheR: 'Leitura de cache',
+    foot: 'Fonte: transcrições locais do Claude Code em ~/.claude/projects. O custo é uma estimativa a partir da tabela de preços da API (USD por milhão de tokens) e não inclui sessões do Cowork nem do claude.ai, que não ficam salvas localmente.',
+    noPrice: 'sem preço conhecido',
+    locale: 'pt-BR',
+  },
+  en: {
+    title: 'Claude Code usage',
+    meta: (d, f, m) => `Generated ${d} · ${f} transcript files · ${m} messages`,
+    today: 'Today', d7: '7 days', d30: '30 days', d90: '90 days', all: 'All',
+    allModels: 'All models',
+    mCost: 'Cost', mOut: 'Output tokens', mTok: 'All tokens',
+    cost: 'Estimated cost (API prices)', costNote: 'What it would cost on the API; not what your plan charges',
+    messages: 'Messages', sessions: 'Sessions', out: 'Output tokens',
+    inWrite: 'Input + cache write', cacheRead: 'Cache read',
+    daily: 'By day', dailySub: 'Stacked by model',
+    hourly: 'By hour of day', hourlySub: 'Local time, summed over the period',
+    models: 'By model', modelsSub: 'Share of the period',
+    projects: 'By project', projectsSub: "Each session's working folder; top 15",
+    sessionsH: 'Sessions', sessionsSub: 'Top 30 in the period',
+    table: 'Show as table',
+    day: 'Day', project: 'Project', start: 'Started', last: 'Last activity', model: 'Model',
+    total: 'Total', other: 'Other', none: 'No usage in this period.',
+    input: 'Input', cacheW: 'Cache write', cacheR: 'Cache read',
+    foot: 'Source: local Claude Code transcripts in ~/.claude/projects. Cost is an estimate from the API price table (USD per million tokens) and leaves out Cowork and claude.ai sessions, which are not saved locally.',
+    noPrice: 'no known price',
+    locale: 'en-US',
+  },
+};
+const L = STR[(D && D.lang) === 'pt' ? 'pt' : 'en'];
+const nf = new Intl.NumberFormat(L.locale);
+const nfc = new Intl.NumberFormat(L.locale, { notation: 'compact', maximumFractionDigits: 1 });
+const usd = new Intl.NumberFormat(L.locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+const usdc = new Intl.NumberFormat(L.locale, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 });
+const dayFmt = new Intl.DateTimeFormat(L.locale, { day: '2-digit', month: '2-digit' });
+const dayLong = new Intl.DateTimeFormat(L.locale, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+const dtFmt = new Intl.DateTimeFormat(L.locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// Row layout from the app: [hourUtc, model, session, messages, input, output, cacheWrite, cacheRead, cost]
+const H = 0, MOD = 1, SES = 2, MSG = 3, IN = 4, OUT = 5, CW = 6, CR = 7, COST = 8;
+
+const state = { range: '30', model: -1, metric: 'cost' };
+const METRICS = {
+  cost: { label: () => L.mCost, of: r => r[COST], fmt: v => usd.format(v), axis: v => usdc.format(v) },
+  out:  { label: () => L.mOut,  of: r => r[OUT], fmt: v => nf.format(Math.round(v)), axis: v => nfc.format(v) },
+  tok:  { label: () => L.mTok,  of: r => r[IN] + r[OUT] + r[CW] + r[CR], fmt: v => nfc.format(v), axis: v => nfc.format(v) },
+};
+
+// Colors follow the model (ordered by all-time cost), never the filtered rank.
+const slotOf = m => (m < 8 ? m + 1 : 0);
+const modelName = m => D.models[m].id;
+
+const dayKey = t => { const d = new Date(t * 1000); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+
+function filtered() {
+  let since = -Infinity;
+  if (state.range !== 'all') {
+    const s = startOfDay(Date.now());
+    s.setDate(s.getDate() - (Number(state.range) - 1));
+    since = s.getTime() / 1000;
+  }
+  return { since, rows: D.rows.filter(r => r[H] + 3599 >= since && (state.model < 0 || r[MOD] === state.model)) };
+}
+
+// ---------- tooltip ----------
+let tips = [];
+const tipEl = document.getElementById('tip');
+const tip = html => { tips.push(html); return tips.length - 1; };
+document.addEventListener('mousemove', e => {
+  const el = e.target.closest && e.target.closest('[data-t]');
+  if (!el) { tipEl.style.display = 'none'; return; }
+  tipEl.innerHTML = tips[+el.dataset.t];
+  tipEl.style.display = 'block';
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
+});
+addEventListener('scroll', () => { tipEl.style.display = 'none'; }, { passive: true });
+function tipRows(title, items, total) {
+  let s = `<div class="t">${esc(title)}</div>`;
+  for (const it of items) {
+    const sw = it.slot === undefined ? '' : `<i class="sw b${it.slot}"></i>`;
+    s += `<div class="r"><span class="k">${sw}${esc(it.name)}</span><span class="v">${esc(it.value)}</span></div>`;
+  }
+  if (total !== undefined) s += `<div class="r tot"><span class="k">${esc(L.total)}</span><span class="v">${esc(total)}</span></div>`;
+  return s;
+}
+
+// ---------- charts ----------
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+function topRounded(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+// cats: [{label, segs:[{slot, v}], tip}]
+function columns(el, cats, axisFmt, height) {
+  const W = Math.max(320, el.clientWidth), Hh = height || 260;
+  const ml = 56, mr = 8, mt = 10, mb = 26, pw = W - ml - mr, ph = Hh - mt - mb;
+  const max = niceMax(Math.max(0, ...cats.map(c => c.segs.reduce((a, s) => a + s.v, 0))));
+  let s = `<svg width="${W}" height="${Hh}" role="img">`;
+  for (let i = 0; i <= 4; i++) {
+    const y = mt + ph - (ph * i) / 4;
+    s += `<line class="${i ? 'gridline' : 'baseline'}" x1="${ml}" x2="${W - mr}" y1="${y}" y2="${y}"/>`;
+    s += `<text x="${ml - 8}" y="${y + 4}" text-anchor="end">${esc(axisFmt((max * i) / 4))}</text>`;
+  }
+  const band = pw / Math.max(1, cats.length);
+  const bw = Math.max(2, Math.min(24, band * 0.7));
+  const every = Math.max(1, Math.ceil(44 / band));
+  cats.forEach((c, i) => {
+    const x0 = ml + i * band;
+    s += `<rect class="hit" x="${x0}" y="${mt}" width="${band}" height="${ph}" data-t="${tip(c.tip)}"/>`;
+    const x = x0 + (band - bw) / 2;
+    let base = mt + ph;
+    const segs = c.segs.filter(g => g.v > 0);
+    segs.forEach((g, k) => {
+      let h = (g.v / max) * ph;
+      const gap = k > 0 ? 2 : 0;
+      const top = base - h;
+      const hh = h - gap;
+      if (hh > 0.3) {
+        if (k === segs.length - 1) s += `<path class="f${g.slot}" d="${topRounded(x, top, bw, hh, 4)}" pointer-events="none"/>`;
+        else s += `<rect class="f${g.slot}" x="${x}" y="${top}" width="${bw}" height="${hh}" pointer-events="none"/>`;
+      }
+      base = top;
+    });
+    if (i % every === 0) s += `<text x="${x0 + band / 2}" y="${Hh - 8}" text-anchor="middle">${esc(c.label)}</text>`;
+  });
+  el.innerHTML = s + '</svg>';
+}
+// items: [{name, v, slot, valueText, sub, tip}]
+function hbars(el, items) {
+  if (!items.length) { el.innerHTML = `<div class="empty">${esc(L.none)}</div>`; return; }
+  const max = Math.max(...items.map(i => i.v)) || 1;
+  let s = '<div class="bars">';
+  for (const it of items) {
+    const t = tip(it.tip);
+    const sw = it.slot === undefined ? '' : `<i class="sw b${it.slot}"></i>`;
+    s += `<div class="name" data-t="${t}" title="${esc(it.name)}">${sw}${esc(it.name)}</div>`;
+    s += `<div class="track" data-t="${t}"><div class="bar b${it.slot === undefined ? 1 : it.slot}" style="width:${(100 * it.v) / max}%"></div></div>`;
+    s += `<div class="val" data-t="${t}">${esc(it.valueText)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div>`;
+  }
+  el.innerHTML = s + '</div>';
+}
+
+// ---------- render ----------
+function sum(rows, f) { let a = 0; for (const r of rows) a += f(r); return a; }
+function detail(rows) {
+  return [
+    { name: L.mCost, value: usd.format(sum(rows, r => r[COST])) },
+    { name: L.messages, value: nf.format(sum(rows, r => r[MSG])) },
+    { name: L.out, value: nfc.format(sum(rows, r => r[OUT])) },
+    { name: L.input, value: nfc.format(sum(rows, r => r[IN])) },
+    { name: L.cacheW, value: nfc.format(sum(rows, r => r[CW])) },
+    { name: L.cacheR, value: nfc.format(sum(rows, r => r[CR])) },
+  ];
+}
+
+function render() {
+  tips = [];
+  const M = METRICS[state.metric];
+  const { since, rows } = filtered();
+
+  // Tiles
+  const sessions = new Set(rows.map(r => r[SES]));
+  const tiles = [
+    { cls: 'hero', label: L.cost, value: usd.format(sum(rows, r => r[COST])), note: L.costNote },
+    { label: L.messages, value: nf.format(sum(rows, r => r[MSG])) },
+    { label: L.sessions, value: nf.format(sessions.size) },
+    { label: L.out, value: nfc.format(sum(rows, r => r[OUT])) },
+    { label: L.inWrite, value: nfc.format(sum(rows, r => r[IN] + r[CW])) },
+    { label: L.cacheRead, value: nfc.format(sum(rows, r => r[CR])) },
+  ];
+  document.getElementById('tiles').innerHTML = tiles.map(t =>
+    `<div class="tile ${t.cls || ''}"><div class="label">${esc(t.label)}</div><div class="value">${esc(t.value)}</div>${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}</div>`).join('');
+
+  // Models present (stable order = global index)
+  const present = [...new Set(rows.map(r => r[MOD]))].sort((a, b) => a - b);
+  const legendItems = [];
+  const seenSlots = new Set();
+  for (const m of present) {
+    const sl = slotOf(m);
+    if (sl === 0) { if (!seenSlots.has(0)) legendItems.push({ slot: 0, name: L.other }); }
+    else legendItems.push({ slot: sl, name: modelName(m) });
+    seenSlots.add(sl);
+  }
+  document.getElementById('legend').innerHTML = legendItems.length > 1
+    ? legendItems.map(i => `<span><i class="sw b${i.slot}"></i>${esc(i.name)}</span>`).join('') : '';
+  const segName = sl => sl === 0 ? L.other : modelName(sl - 1);
+  const slotsInOrder = [...new Set(present.map(slotOf))].sort((a, b) => (a || 99) - (b || 99));
+
+  // Daily
+  const byDay = new Map();
+  for (const r of rows) {
+    const k = dayKey(r[H]);
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(r);
+  }
+  const days = [];
+  let d = since === -Infinity
+    ? startOfDay((rows.length ? rows[0][H] : Date.now() / 1000) * 1000)
+    : new Date(since * 1000);
+  const end = startOfDay(Date.now());
+  while (d <= end) { days.push(new Date(d)); d.setDate(d.getDate() + 1); }
+  const dailyEl = document.getElementById('daily');
+  const cats = days.map(day => {
+    const dr = byDay.get(dayKey(day.getTime() / 1000)) || [];
+    const segs = slotsInOrder.map(sl => ({ slot: sl, v: sum(dr.filter(r => slotOf(r[MOD]) === sl), M.of) }));
+    const items = segs.filter(g => g.v > 0).map(g => ({ slot: g.slot, name: segName(g.slot), value: M.fmt(g.v) }));
+    return {
+      label: dayFmt.format(day), segs,
+      tip: tipRows(dayLong.format(day), items.length ? items : [{ name: L.none, value: '' }], items.length > 1 ? M.fmt(sum(dr, M.of)) : undefined),
+    };
+  });
+  if (rows.length) columns(dailyEl, cats, M.axis, 280);
+  else dailyEl.innerHTML = `<div class="empty">${esc(L.none)}</div>`;
+  document.getElementById('s-daily').textContent = `${L.dailySub} · ${M.label()}`;
+  document.getElementById('daily-table').innerHTML =
+    `<thead><tr><th>${esc(L.day)}</th><th class="n">${esc(L.messages)}</th><th class="n">${esc(L.out)}</th><th class="n">${esc(L.mTok)}</th><th class="n">${esc(L.mCost)}</th></tr></thead><tbody>` +
+    days.slice().reverse().map(day => {
+      const dr = byDay.get(dayKey(day.getTime() / 1000)) || [];
+      return `<tr><td>${esc(dayLong.format(day))}</td><td class="n">${nf.format(sum(dr, r => r[MSG]))}</td><td class="n">${nf.format(sum(dr, r => r[OUT]))}</td><td class="n">${nf.format(sum(dr, METRICS.tok.of))}</td><td class="n">${usd.format(sum(dr, r => r[COST]))}</td></tr>`;
+    }).join('') + '</tbody>';
+
+  // Hourly
+  const hours = Array.from({ length: 24 }, () => []);
+  for (const r of rows) hours[new Date(r[H] * 1000).getHours()].push(r);
+  const hourlyEl = document.getElementById('hourly');
+  if (rows.length) columns(hourlyEl, hours.map((hr, h) => ({
+    label: String(h).padStart(2, '0'),
+    segs: [{ slot: 1, v: sum(hr, M.of) }],
+    tip: tipRows(`${String(h).padStart(2, '0')}:00–${String(h).padStart(2, '0')}:59`, detail(hr)),
+  })), M.axis, 220);
+  else hourlyEl.innerHTML = `<div class="empty">${esc(L.none)}</div>`;
+  document.getElementById('s-hourly').textContent = `${L.hourlySub} · ${M.label()}`;
+
+  // Models
+  const totalM = sum(rows, M.of) || 1;
+  hbars(document.getElementById('models'), present.map(m => {
+    const mr = rows.filter(r => r[MOD] === m);
+    const v = sum(mr, M.of);
+    return {
+      name: modelName(m) + (D.models[m].priced ? '' : ` (${L.noPrice})`),
+      v, slot: slotOf(m), valueText: M.fmt(v), sub: Math.round((100 * v) / totalM) + '%',
+      tip: tipRows(modelName(m), detail(mr)),
+    };
+  }).sort((a, b) => b.v - a.v));
+  document.getElementById('s-models').textContent = `${L.modelsSub} · ${M.label()}`;
+
+  // Projects
+  const byProj = new Map();
+  for (const r of rows) {
+    const p = D.sessions[r[SES]][1];
+    if (!byProj.has(p)) byProj.set(p, []);
+    byProj.get(p).push(r);
+  }
+  hbars(document.getElementById('projects'), [...byProj.entries()].map(([p, pr]) => {
+    const v = sum(pr, M.of);
+    const ns = new Set(pr.map(r => r[SES])).size;
+    return {
+      name: D.projects[p], v, valueText: M.fmt(v),
+      tip: tipRows(D.projects[p], [{ name: L.sessions, value: nf.format(ns) }, ...detail(pr)]),
+    };
+  }).sort((a, b) => b.v - a.v).slice(0, 15));
+  document.getElementById('s-projects').textContent = `${L.projectsSub} · ${M.label()}`;
+
+  // Sessions
+  const bySes = new Map();
+  for (const r of rows) {
+    let s = bySes.get(r[SES]);
+    if (!s) bySes.set(r[SES], s = { first: r[H], last: r[H], msg: 0, out: 0, tok: 0, cost: 0, v: 0, models: new Map() });
+    s.first = Math.min(s.first, r[H]); s.last = Math.max(s.last, r[H]);
+    s.msg += r[MSG]; s.out += r[OUT]; s.tok += METRICS.tok.of(r); s.cost += r[COST]; s.v += M.of(r);
+    s.models.set(r[MOD], (s.models.get(r[MOD]) || 0) + M.of(r));
+  }
+  const top = [...bySes.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 30);
+  document.getElementById('sessions').innerHTML = top.length
+    ? `<thead><tr><th>${esc(L.project)}</th><th>${esc(L.model)}</th><th>${esc(L.start)}</th><th>${esc(L.last)}</th><th class="n">${esc(L.messages)}</th><th class="n">${esc(L.out)}</th><th class="n">${esc(L.mTok)}</th><th class="n">${esc(L.mCost)}</th></tr></thead><tbody>` +
+      top.map(([sid, s]) => {
+        const main = [...s.models.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        const proj = D.projects[D.sessions[sid][1]];
+        return `<tr><td class="proj" title="${esc(proj)}">${esc(proj)}</td><td><span style="display:inline-flex;align-items:center;gap:6px"><i class="sw b${slotOf(main)}"></i>${esc(modelName(main))}</span></td><td>${esc(dtFmt.format(new Date(s.first * 1000)))}</td><td>${esc(dtFmt.format(new Date(s.last * 1000)))}</td><td class="n">${nf.format(s.msg)}</td><td class="n">${nfc.format(s.out)}</td><td class="n">${nfc.format(s.tok)}</td><td class="n">${usd.format(s.cost)}</td></tr>`;
+      }).join('') + '</tbody>'
+    : `<tbody><tr><td class="empty">${esc(L.none)}</td></tr></tbody>`;
+}
+
+// ---------- setup ----------
+function seg(id, options, key) {
+  const el = document.getElementById(id);
+  el.innerHTML = options.map(([v, label]) => `<button type="button" data-v="${v}" aria-pressed="${state[key] === v}">${esc(label)}</button>`).join('');
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    state[key] = b.dataset.v;
+    el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    render();
+  });
+}
+
+if (!D) {
+  document.querySelector('main').innerHTML = '<p class="empty">No data.</p>';
+} else {
+  document.documentElement.lang = L.locale;
+  document.title = L.title;
+  document.getElementById('title').textContent = L.title;
+  document.getElementById('meta').textContent = L.meta(
+    new Intl.DateTimeFormat(L.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(D.generated * 1000)),
+    nf.format(D.files), nf.format(D.messages));
+  for (const [id, key] of [['h-daily', 'daily'], ['h-hourly', 'hourly'], ['h-models', 'models'], ['h-projects', 'projects'], ['h-sessions', 'sessionsH'], ['t-table', 'table'], ['s-sessions', 'sessionsSub'], ['foot', 'foot']])
+    document.getElementById(id).textContent = L[key];
+  seg('range', [['1', L.today], ['7', L.d7], ['30', L.d30], ['90', L.d90], ['all', L.all]], 'range');
+  seg('metric', [['cost', L.mCost], ['out', L.mOut], ['tok', L.mTok]], 'metric');
+  const sel = document.getElementById('model');
+  sel.innerHTML = `<option value="-1">${esc(L.allModels)}</option>` + D.models.map((m, i) => `<option value="${i}">${esc(m.id)}</option>`).join('');
+  sel.addEventListener('change', () => { state.model = Number(sel.value); render(); });
+  render();
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 120); });
+}
+</script>
+</body>
+</html>

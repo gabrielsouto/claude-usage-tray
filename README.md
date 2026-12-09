@@ -10,7 +10,8 @@
 - Tooltip ao passar o mouse: `5h: 34% usado · reseta 16:00 (2h13)`, o uso semanal com o ritmo e a meta do dia (`7d: 44% usado · ritmo 47% · meta hoje 57%`) e quanto você está do ritmo e da meta (`▼ 3 pts abaixo do ritmo · 13 livres hoje`).
 - Ritmo semanal: a cota de 7 dias dividida igualmente dá ~14,3% por dia. **Ritmo** é quanto você teria usado *até agora* gastando por igual (sobe continuamente, ~0,6 ponto por hora); **meta hoje** é quanto você pode ter usado até o *fim do dia* — os dias começam no horário do reset semanal informado pela API (ex.: 02:00 para um reset domingo 02:00). Um ponto no centro do anel resume: verde = abaixo do ritmo, amarelo = acima do ritmo mas dentro da meta de hoje, vermelho = além da meta de hoje.
 - Notificações do Windows ao cruzar limiares de uso (padrão: 50%, 80% e 95%) e quando uma nova janela de 5h começa.
-- Menu (clique direito no ícone): atualizar agora, abrir a página de uso do claude.ai, abrir as configurações, sair.
+- Menu (clique direito no ícone): atualizar agora, ver gráficos de uso, abrir a página de uso do claude.ai, abrir as configurações, sair.
+- **Gráficos de uso** (menu → Ver gráficos de uso): uma página HTML local com o uso do Claude Code por dia (empilhado por modelo), por hora do dia, por modelo, por projeto e por sessão, com o custo estimado pelo preço da API. Filtros de período (hoje, 7, 30 e 90 dias, tudo), de modelo e de métrica (custo, tokens de saída, todos os tokens). Os dados vêm das transcrições locais do Claude Code em `%USERPROFILE%\.claude\projects`, e nada é enviado para fora. A página é gravada em `%APPDATA%\claude-usage-tray\usage.html` e funciona offline. Para gerá-la sem abrir a bandeja: `claude-usage-tray.exe --dashboard` (com `--no-open`, só grava o arquivo).
 - Interface em português ou inglês (detecta o idioma do Windows automaticamente).
 
 ## Como ele obtém os dados
@@ -77,6 +78,8 @@ O arquivo `config.json` fica em `%APPDATA%\claude-usage-tray\` (criado na primei
 Windows tray app that shows how much of your Claude 5-hour usage window you've used, how much is left, and when the window resets — so you don't have to keep opening claude.ai/settings/usage. It also tracks your weekly pace: the 7-day quota spread evenly is ~14.3% per day, and the tooltip shows both the continuous pace (what you'd have used by now) and today's target (what you may have used by the end of the current day, days starting at the weekly reset's time of day). A dot in the middle of the ring is green below pace, yellow above pace but within today's target, red past today's target.
 
 **Data sources** (tried in order): Claude Code's local credentials (`%USERPROFILE%\.claude\.credentials.json`, same endpoint as the `/usage` command — zero config), or your claude.ai `sessionKey` cookie as a fallback (DevTools → Application → Cookies). Your token/cookie never leaves your machine; the only requests go to `api.anthropic.com` and `claude.ai`. These endpoints are not officially documented and may change.
+
+**Usage charts:** tray menu → *Show usage charts* builds a local, offline HTML page (`%APPDATA%\claude-usage-tray\usage.html`) from Claude Code's transcripts in `%USERPROFILE%\.claude\projects`: usage by day (stacked by model), hour of day, model, project and session, with an estimated cost at API prices, and filters for period, model and metric. Also available as `claude-usage-tray.exe --dashboard` (add `--no-open` to only write the file).
 
 **Install:** grab `claude-usage-tray.exe` from [Releases](../../releases), or build with `cargo build --release`. To start with Windows, drop a shortcut into `shell:startup`.
 
