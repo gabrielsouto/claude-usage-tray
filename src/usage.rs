@@ -62,8 +62,7 @@ fn fetch_oauth(cfg: &Config) -> Result<Snapshot, String> {
     let path = cfg.credentials_file();
     let raw = std::fs::read_to_string(&path)
         .map_err(|e| format!("credentials ({}): {e}", path.display()))?;
-    let creds: Value =
-        serde_json::from_str(&raw).map_err(|e| format!("credentials JSON: {e}"))?;
+    let creds: Value = serde_json::from_str(&raw).map_err(|e| format!("credentials JSON: {e}"))?;
     let oauth = creds.get("claudeAiOauth").unwrap_or(&creds);
     let file_token = oauth
         .get("accessToken")
@@ -228,7 +227,9 @@ fn fetch_web(cfg: &Config) -> Result<Snapshot, String> {
         .map_err(describe_http)?
         .into_json()
         .map_err(|e| format!("orgs JSON: {e}"))?;
-    let list = orgs.as_array().ok_or("unexpected /organizations response")?;
+    let list = orgs
+        .as_array()
+        .ok_or("unexpected /organizations response")?;
     let org = list
         .iter()
         .find(|o| {

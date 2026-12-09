@@ -1,6 +1,6 @@
 [package]
 name = "claude-usage-tray"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.75"
 description = "Windows tray app that shows how much of your Claude 5-hour usage window you've used, and when it resets"

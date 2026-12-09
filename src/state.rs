@@ -2,12 +2,15 @@ use chrono::{DateTime, Local, Utc};
 
 use crate::config::Config;
 use crate::i18n::{tr, Lang};
+use crate::pace::{self, Pace};
 use crate::usage::Snapshot;
 
 pub struct Output {
     pub tooltip: String,
     /// Percent used for the icon; `None` means error (gray icon).
     pub utilization: Option<f64>,
+    /// Weekly pace summary for the icon's dot; `None` without 7d data.
+    pub pace: Option<pace::Level>,
     /// (title, body) pairs to show as Windows notifications.
     pub notifications: Vec<(String, String)>,
 }
@@ -33,6 +36,7 @@ impl AppState {
             Err(e) => Output {
                 tooltip: truncate(&format!("Claude: {}\n{e}", tr(self.lang, "error")), 126),
                 utilization: None,
+                pace: None,
                 notifications: Vec::new(),
             },
             Ok(snap) => self.apply_ok(&snap),
@@ -82,16 +86,48 @@ impl AppState {
             }
             None => lines.push(format!("5h: 0% {}", tr(lang, "used"))),
         }
+        let mut pace_level = None;
         if let Some(w) = &snap.seven_day {
-            lines.push(format!("7d: {:.0}% {}", w.utilization, tr(lang, "used")));
+            let p = pace::compute(w.utilization, w.resets_at, Utc::now());
+            pace_level = Some(p.level());
+            lines.push(format!(
+                "7d: {:.0}% {} · {} {:.0}% · {} {:.0}%",
+                w.utilization,
+                tr(lang, "used"),
+                tr(lang, "pace"),
+                p.expected,
+                tr(lang, "today_target"),
+                p.today_target
+            ));
+            lines.push(pace_line(lang, &p));
         }
 
         Output {
             tooltip: truncate(&lines.join("\n"), 126),
             utilization: util.or(Some(0.0)),
+            pace: pace_level,
             notifications,
         }
     }
+}
+
+/// "▼ 3 pts abaixo do ritmo · 13 livres hoje"
+fn pace_line(lang: Lang, p: &Pace) -> String {
+    let pts = p.diff.abs().round();
+    let mut l = if pts < 1.0 {
+        format!("● {}", tr(lang, "on_pace"))
+    } else if p.diff > 0.0 {
+        format!("▲ {pts:.0} pts {}", tr(lang, "above_pace"))
+    } else {
+        format!("▼ {pts:.0} pts {}", tr(lang, "below_pace"))
+    };
+    let left = p.today_left.round();
+    if left >= 0.0 {
+        l.push_str(&format!(" · {left:.0} {}", tr(lang, "free_today")));
+    } else {
+        l.push_str(&format!(" · {:.0} {}", -left, tr(lang, "over_today")));
+    }
+    l
 }
 
 fn threshold_text(lang: Lang, util: f64, snap: &Snapshot) -> String {
@@ -214,7 +250,55 @@ mod tests {
         let out = st.apply(snap(33.0));
         assert!(out.tooltip.chars().count() <= 126);
         assert!(out.tooltip.contains("5h: 33%"));
-        assert!(out.tooltip.contains("7d: 12%"));
+        assert!(out.tooltip.contains("7d: 12% used · pace "));
+        assert!(out.tooltip.contains("pace"), "{}", out.tooltip);
+        assert!(out.tooltip.contains("today's target"), "{}", out.tooltip);
+        assert!(out.pace.is_some());
+    }
+
+    #[test]
+    fn busy_tooltip_still_fits() {
+        // Long but realistic: 2-digit gaps, 4h59 left, Portuguese.
+        let mut st = AppState::new(Config {
+            language: "pt".into(),
+            ..Default::default()
+        });
+        let out = st.apply(Ok(Snapshot {
+            five_hour: Some(WindowUsage {
+                utilization: 100.0,
+                resets_at: Some(Utc::now() + chrono::Duration::minutes(299)),
+            }),
+            seven_day: Some(WindowUsage {
+                utilization: 99.0,
+                resets_at: Some(Utc::now() + chrono::Duration::hours(150)),
+            }),
+            source: "test",
+        }));
+        assert!(!out.tooltip.ends_with('…'), "{}", out.tooltip);
+        assert!(out.tooltip.contains("além da meta"), "{}", out.tooltip);
+    }
+
+    #[test]
+    fn pace_line_wording() {
+        let p = |diff, today_left| Pace {
+            expected: 47.0,
+            diff,
+            today_target: 57.0,
+            today_left,
+            day_ends: Utc::now(),
+        };
+        assert_eq!(
+            pace_line(Lang::Pt, &p(-3.2, 13.1)),
+            "▼ 3 pts abaixo do ritmo · 13 livres hoje"
+        );
+        assert_eq!(
+            pace_line(Lang::En, &p(6.0, -2.0)),
+            "▲ 6 pts above pace · 2 over target"
+        );
+        assert_eq!(
+            pace_line(Lang::En, &p(0.3, 10.0)),
+            "● on pace · 10 left today"
+        );
     }
 
     #[test]

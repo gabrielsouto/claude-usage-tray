@@ -70,7 +70,7 @@ pub fn run() {
                     TrayIconBuilder::new()
                         .with_menu(Box::new(menu.clone()))
                         .with_tooltip(tr(lang, "loading"))
-                        .with_icon(icon::make(None, &cfg))
+                        .with_icon(icon::make(None, None, &cfg))
                         .build()
                         .expect("failed to create tray icon"),
                 );
@@ -91,7 +91,7 @@ pub fn run() {
                 let out = app.apply(res);
                 if let Some(t) = &tray {
                     let _ = t.set_tooltip(Some(&out.tooltip));
-                    let _ = t.set_icon(Some(icon::make(out.utilization, &cfg)));
+                    let _ = t.set_icon(Some(icon::make(out.utilization, out.pace, &cfg)));
                 }
                 for (title, body) in out.notifications {
                     notify::toast(&title, &body);

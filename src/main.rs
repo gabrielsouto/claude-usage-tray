@@ -4,6 +4,7 @@ mod config;
 mod i18n;
 mod icon;
 mod notify;
+mod pace;
 mod state;
 mod usage;
 

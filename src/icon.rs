@@ -1,4 +1,5 @@
 use crate::config::Config;
+use crate::pace::Level;
 
 pub const SIZE: u32 = 32;
 
@@ -12,20 +13,41 @@ fn color(util: Option<f64>, cfg: &Config) -> [u8; 4] {
     }
 }
 
+/// Center-dot color for the weekly pace.
+fn pace_color(level: Level) -> [u8; 4] {
+    match level {
+        Level::OnPace => [16, 185, 129, 255],
+        Level::Ahead => [245, 158, 11, 255],
+        Level::Over => [239, 68, 68, 255],
+    }
+}
+
 /// 32×32 RGBA donut chart, filled clockwise from 12 o'clock by `util`
-/// percent. `None` renders a full gray ring (error state).
-pub fn rgba(util: Option<f64>, cfg: &Config) -> Vec<u8> {
+/// percent. `None` renders a full gray ring (error state). `pace` adds a
+/// colored dot in the hole for the weekly pace.
+pub fn rgba(util: Option<f64>, pace: Option<Level>, cfg: &Config) -> Vec<u8> {
     let mut buf = vec![0u8; (SIZE * SIZE * 4) as usize];
     let c = (SIZE as f64 - 1.0) / 2.0;
     let (r_out, r_in) = (15.0, 6.5);
     let frac = util.unwrap_or(100.0).clamp(0.0, 100.0) / 100.0;
     let fill = color(util, cfg);
     let track = [128u8, 128, 128, 170];
+    let dot = pace
+        .filter(|_| cfg.icon_pace_dot && util.is_some())
+        .map(pace_color);
+    let r_dot = 4.5;
     for y in 0..SIZE {
         for x in 0..SIZE {
             let dx = x as f64 - c;
             let dy = y as f64 - c;
             let d = (dx * dx + dy * dy).sqrt();
+            let i = ((y * SIZE + x) * 4) as usize;
+            if d <= r_dot {
+                if let Some(c) = dot {
+                    buf[i..i + 4].copy_from_slice(&c);
+                }
+                continue;
+            }
             if d < r_in || d > r_out {
                 continue;
             }
@@ -39,7 +61,6 @@ pub fn rgba(util: Option<f64>, cfg: &Config) -> Vec<u8> {
             } else {
                 track
             };
-            let i = ((y * SIZE + x) * 4) as usize;
             buf[i..i + 4].copy_from_slice(&px);
         }
     }
@@ -47,8 +68,9 @@ pub fn rgba(util: Option<f64>, cfg: &Config) -> Vec<u8> {
 }
 
 #[cfg(windows)]
-pub fn make(util: Option<f64>, cfg: &Config) -> tray_icon::Icon {
-    tray_icon::Icon::from_rgba(rgba(util, cfg), SIZE, SIZE).expect("failed to build tray icon")
+pub fn make(util: Option<f64>, pace: Option<Level>, cfg: &Config) -> tray_icon::Icon {
+    tray_icon::Icon::from_rgba(rgba(util, pace, cfg), SIZE, SIZE)
+        .expect("failed to build tray icon")
 }
 
 #[cfg(test)]
@@ -57,7 +79,7 @@ mod tests {
 
     fn colored_pixels(util: Option<f64>) -> (usize, usize) {
         let cfg = Config::default();
-        let buf = rgba(util, &cfg);
+        let buf = rgba(util, None, &cfg);
         let mut fill = 0;
         let mut track = 0;
         for px in buf.chunks(4) {
@@ -73,7 +95,10 @@ mod tests {
     #[test]
     fn buffer_has_expected_size() {
         let cfg = Config::default();
-        assert_eq!(rgba(Some(50.0), &cfg).len(), (SIZE * SIZE * 4) as usize);
+        assert_eq!(
+            rgba(Some(50.0), None, &cfg).len(),
+            (SIZE * SIZE * 4) as usize
+        );
     }
 
     #[test]
@@ -93,7 +118,21 @@ mod tests {
     #[test]
     fn error_state_is_full_gray_ring() {
         let cfg = Config::default();
-        let buf = rgba(None, &cfg);
+        let buf = rgba(None, Some(Level::Over), &cfg);
         assert!(buf.chunks(4).any(|p| p == [128, 128, 128, 255]));
+        // No pace dot in the error state.
+        let center = ((SIZE / 2) * SIZE + SIZE / 2) as usize * 4;
+        assert_eq!(buf[center + 3], 0);
+    }
+
+    #[test]
+    fn pace_dot_colors() {
+        let cfg = Config::default();
+        let center = ((SIZE / 2) * SIZE + SIZE / 2) as usize * 4;
+        let px = |pace| rgba(Some(30.0), pace, &cfg)[center..center + 4].to_vec();
+        assert_eq!(px(None)[3], 0);
+        assert_eq!(px(Some(Level::OnPace)), [16, 185, 129, 255]);
+        assert_eq!(px(Some(Level::Ahead)), [245, 158, 11, 255]);
+        assert_eq!(px(Some(Level::Over)), [239, 68, 68, 255]);
     }
 }

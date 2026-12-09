@@ -7,7 +7,8 @@
 ## O que ele faz
 
 - Ícone em forma de anel que se preenche conforme o uso: verde → amarelo → vermelho (limiares configuráveis). Cinza indica erro de conexão/autenticação.
-- Tooltip ao passar o mouse: `5h: 34% usado · reseta 16:00 (2h13)` e, na segunda linha, o uso semanal (`7d: 12% usado`).
+- Tooltip ao passar o mouse: `5h: 34% usado · reseta 16:00 (2h13)`, o uso semanal com o ritmo e a meta do dia (`7d: 44% usado · ritmo 47% · meta hoje 57%`) e quanto você está do ritmo e da meta (`▼ 3 pts abaixo do ritmo · 13 livres hoje`).
+- Ritmo semanal: a cota de 7 dias dividida igualmente dá ~14,3% por dia. **Ritmo** é quanto você teria usado *até agora* gastando por igual (sobe continuamente, ~0,6 ponto por hora); **meta hoje** é quanto você pode ter usado até o *fim do dia* — os dias começam no horário do reset semanal informado pela API (ex.: 02:00 para um reset domingo 02:00). Um ponto no centro do anel resume: verde = abaixo do ritmo, amarelo = acima do ritmo mas dentro da meta de hoje, vermelho = além da meta de hoje.
 - Notificações do Windows ao cruzar limiares de uso (padrão: 50%, 80% e 95%) e quando uma nova janela de 5h começa.
 - Menu (clique direito no ícone): atualizar agora, abrir a página de uso do claude.ai, abrir as configurações, sair.
 - Interface em português ou inglês (detecta o idioma do Windows automaticamente).
@@ -55,6 +56,7 @@ O arquivo `config.json` fica em `%APPDATA%\claude-usage-tray\` (criado na primei
 | `notify_on_reset` | `true` | Notifica quando uma nova janela de 5h começa |
 | `icon_yellow_at` | `60` | Percentual em que o ícone fica amarelo |
 | `icon_red_at` | `85` | Percentual em que o ícone fica vermelho |
+| `icon_pace_dot` | `true` | Mostra o ponto de ritmo semanal no centro do ícone |
 | `credentials_path` | `null` | Caminho alternativo para o `.credentials.json` do Claude Code |
 | `session_cookie` | `null` | Cookie `sessionKey` do claude.ai (fallback) |
 | `claude_user_agent` | `"claude-code/2.0.0"` | User-Agent enviado ao endpoint de uso |
@@ -72,7 +74,7 @@ O arquivo `config.json` fica em `%APPDATA%\claude-usage-tray\` (criado na primei
 
 ## English
 
-Windows tray app that shows how much of your Claude 5-hour usage window you've used, how much is left, and when the window resets — so you don't have to keep opening claude.ai/settings/usage.
+Windows tray app that shows how much of your Claude 5-hour usage window you've used, how much is left, and when the window resets — so you don't have to keep opening claude.ai/settings/usage. It also tracks your weekly pace: the 7-day quota spread evenly is ~14.3% per day, and the tooltip shows both the continuous pace (what you'd have used by now) and today's target (what you may have used by the end of the current day, days starting at the weekly reset's time of day). A dot in the middle of the ring is green below pace, yellow above pace but within today's target, red past today's target.
 
 **Data sources** (tried in order): Claude Code's local credentials (`%USERPROFILE%\.claude\.credentials.json`, same endpoint as the `/usage` command — zero config), or your claude.ai `sessionKey` cookie as a fallback (DevTools → Application → Cookies). Your token/cookie never leaves your machine; the only requests go to `api.anthropic.com` and `claude.ai`. These endpoints are not officially documented and may change.
 
