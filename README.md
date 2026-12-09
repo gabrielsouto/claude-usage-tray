@@ -1,18 +1,50 @@
 # claude-usage-tray
 
-Ícone na bandeja do Windows (perto do relógio) que mostra quanto da sua cota do Claude você já usou na janela de 5 horas, quanto ainda está disponível e quanto tempo falta para a janela resetar — sem precisar abrir o claude.ai toda hora.
+Ícone na bandeja do Windows (perto do relógio) que mostra quanto da sua cota do Claude você já usou na janela de 5 horas, quanto ainda está disponível e quanto tempo falta para a janela resetar — sem precisar abrir o claude.ai toda hora. Pelo menu do ícone, abre também uma página local com gráficos do seu uso do Claude Code.
 
 *(English version below.)*
+
+![Página de gráficos de uso do claude-usage-tray](docs/screenshots/dashboard-light.png)
 
 ## O que ele faz
 
 - Ícone em forma de anel que se preenche conforme o uso: verde → amarelo → vermelho (limiares configuráveis). Cinza indica erro de conexão/autenticação.
+
+  ![Estados do ícone: 34% usado e abaixo do ritmo, 68% e acima do ritmo, 92% e além da meta do dia, erro](docs/screenshots/icon-states.png)
+
+  *Da esquerda para a direita: 34% usado e abaixo do ritmo semanal; 68% e acima do ritmo; 92% e além da meta do dia; erro.*
+
 - Tooltip ao passar o mouse: `5h: 34% usado · reseta 16:00 (2h13)`, o uso semanal com o ritmo e a meta do dia (`7d: 44% usado · ritmo 47% · meta hoje 57%`) e quanto você está do ritmo e da meta (`▼ 3 pts abaixo do ritmo · 13 livres hoje`).
 - Ritmo semanal: a cota de 7 dias dividida igualmente dá ~14,3% por dia. **Ritmo** é quanto você teria usado *até agora* gastando por igual (sobe continuamente, ~0,6 ponto por hora); **meta hoje** é quanto você pode ter usado até o *fim do dia* — os dias começam no horário do reset semanal informado pela API (ex.: 02:00 para um reset domingo 02:00). Um ponto no centro do anel resume: verde = abaixo do ritmo, amarelo = acima do ritmo mas dentro da meta de hoje, vermelho = além da meta de hoje.
 - Notificações do Windows ao cruzar limiares de uso (padrão: 50%, 80% e 95%) e quando uma nova janela de 5h começa.
 - Menu (clique direito no ícone): atualizar agora, ver gráficos de uso, abrir a página de uso do claude.ai, abrir as configurações, sair.
-- **Gráficos de uso** (menu → Ver gráficos de uso): uma página HTML local com o uso do Claude Code por dia (empilhado por modelo), por hora do dia, por modelo, por projeto e por sessão, com o custo estimado pelo preço da API. Filtros de período (hoje, 7, 30 e 90 dias, tudo), de modelo e de métrica (custo, tokens de saída, todos os tokens). Os dados vêm das transcrições locais do Claude Code em `%USERPROFILE%\.claude\projects`, e nada é enviado para fora. A página é gravada em `%APPDATA%\claude-usage-tray\usage.html` e funciona offline. Para gerá-la sem abrir a bandeja: `claude-usage-tray.exe --dashboard` (com `--no-open`, só grava o arquivo).
+- Gráficos de uso do Claude Code numa página local (veja abaixo).
 - Interface em português ou inglês (detecta o idioma do Windows automaticamente).
+
+## Gráficos de uso
+
+Clique com o botão direito no ícone e escolha **Ver gráficos de uso**. O app lê as transcrições que o Claude Code salva em `%USERPROFILE%\.claude\projects`, gera a página `%APPDATA%\claude-usage-tray\usage.html` e a abre no navegador. Nada é enviado para fora, e a página funciona offline.
+
+- **Resumo:** custo estimado pelo preço da API, mensagens, sessões e tokens (saída, entrada + escrita de cache, leitura de cache).
+- **Por dia**, empilhado por modelo, com a opção de ver como tabela.
+- **Por hora do dia**, no horário local.
+- **Por modelo**, **por projeto** (a pasta de trabalho de cada sessão) e as **maiores sessões**.
+- **Filtros** de período (hoje, 7, 30 e 90 dias, tudo), de modelo e de métrica (custo, tokens de saída, todos os tokens). Passe o mouse sobre as barras para ver os detalhes.
+- Segue o tema claro ou escuro do Windows.
+
+![Gráficos por projeto e maiores sessões, no tema escuro](docs/screenshots/dashboard-dark.png)
+
+*As imagens usam dados fictícios.*
+
+O custo é quanto o uso custaria pela API, não o que você paga na assinatura. Sessões do Cowork e do claude.ai não aparecem, porque não ficam salvas no computador. A primeira leitura pode levar alguns segundos; depois, o app guarda um cache em `%APPDATA%\claude-usage-tray\history-cache.json` e só relê os arquivos que mudaram.
+
+Para gerar a página sem abrir a bandeja:
+
+```
+claude-usage-tray.exe --dashboard
+```
+
+Com `--no-open`, o app só grava o arquivo, sem abrir o navegador.
 
 ## Como ele obtém os dados
 
@@ -79,7 +111,7 @@ Windows tray app that shows how much of your Claude 5-hour usage window you've u
 
 **Data sources** (tried in order): Claude Code's local credentials (`%USERPROFILE%\.claude\.credentials.json`, same endpoint as the `/usage` command — zero config), or your claude.ai `sessionKey` cookie as a fallback (DevTools → Application → Cookies). Your token/cookie never leaves your machine; the only requests go to `api.anthropic.com` and `claude.ai`. These endpoints are not officially documented and may change.
 
-**Usage charts:** tray menu → *Show usage charts* builds a local, offline HTML page (`%APPDATA%\claude-usage-tray\usage.html`) from Claude Code's transcripts in `%USERPROFILE%\.claude\projects`: usage by day (stacked by model), hour of day, model, project and session, with an estimated cost at API prices, and filters for period, model and metric. Also available as `claude-usage-tray.exe --dashboard` (add `--no-open` to only write the file).
+**Usage charts:** tray menu → *Show usage charts* builds a local, offline HTML page (`%APPDATA%\claude-usage-tray\usage.html`) from Claude Code's transcripts in `%USERPROFILE%\.claude\projects`: usage by day (stacked by model), hour of day, model, project and session, with an estimated cost at API prices, and filters for period, model and metric. It follows the Windows light/dark theme; the screenshots above use made-up data. The cost is what the usage would cost on the API, not what your plan charges, and Cowork and claude.ai sessions are not included because they are not saved locally. Also available as `claude-usage-tray.exe --dashboard` (add `--no-open` to only write the file).
 
 **Install:** grab `claude-usage-tray.exe` from [Releases](../../releases), or build with `cargo build --release`. To start with Windows, drop a shortcut into `shell:startup`.
 

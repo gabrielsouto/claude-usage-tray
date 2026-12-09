@@ -286,11 +286,12 @@ function tipRows(title, items, total) {
 }
 
 // ---------- charts ----------
-function niceMax(v) {
-  if (v <= 0) return 1;
-  const p = Math.pow(10, Math.floor(Math.log10(v)));
-  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
-  return 10 * p;
+// Round axis: a 1/2/2.5/5 step and the fewest ticks (at most 5) that cover v.
+function niceScale(v) {
+  if (v <= 0) return { max: 1, step: 0.25 };
+  const raw = v / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(x => x >= raw);
+  return { max: Math.ceil(v / step - 1e-9) * step, step };
 }
 function topRounded(x, y, w, h, r) {
   r = Math.min(r, w / 2, h);
@@ -300,12 +301,12 @@ function topRounded(x, y, w, h, r) {
 function columns(el, cats, axisFmt, height) {
   const W = Math.max(320, el.clientWidth), Hh = height || 260;
   const ml = 56, mr = 8, mt = 10, mb = 26, pw = W - ml - mr, ph = Hh - mt - mb;
-  const max = niceMax(Math.max(0, ...cats.map(c => c.segs.reduce((a, s) => a + s.v, 0))));
+  const { max, step } = niceScale(Math.max(0, ...cats.map(c => c.segs.reduce((a, s) => a + s.v, 0))));
   let s = `<svg width="${W}" height="${Hh}" role="img">`;
-  for (let i = 0; i <= 4; i++) {
-    const y = mt + ph - (ph * i) / 4;
+  for (let i = 0; i * step <= max + step / 1e6; i++) {
+    const y = mt + ph - (ph * i * step) / max;
     s += `<line class="${i ? 'gridline' : 'baseline'}" x1="${ml}" x2="${W - mr}" y1="${y}" y2="${y}"/>`;
-    s += `<text x="${ml - 8}" y="${y + 4}" text-anchor="end">${esc(axisFmt((max * i) / 4))}</text>`;
+    s += `<text x="${ml - 8}" y="${y + 4}" text-anchor="end">${esc(axisFmt(i * step))}</text>`;
   }
   const band = pw / Math.max(1, cats.length);
   const bw = Math.max(2, Math.min(24, band * 0.7));
