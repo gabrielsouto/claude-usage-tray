@@ -27,7 +27,7 @@ pub struct Pace {
     pub day_ends: DateTime<Utc>,
 }
 
-/// Summary used for the icon's center dot.
+/// Summary used for the icon's weekly pace marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     /// At or below the continuous pace.
