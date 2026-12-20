@@ -8,14 +8,15 @@
 
 ## O que ele faz
 
-- Ícone em forma de anel que se preenche conforme o uso: verde → amarelo → vermelho (limiares configuráveis). Cinza indica erro de conexão/autenticação.
+- O anel externo mostra o consumo da janela de 5 horas. Ele se preenche conforme o uso e muda de verde para amarelo e depois para vermelho nos limites configurados. Um anel todo cinza indica erro de conexão ou autenticação.
+- O símbolo no centro mostra o ritmo semanal. O **círculo verde** indica que o consumo está no ritmo ou abaixo dele. O **triângulo amarelo** indica que o consumo está acima do ritmo, mas ainda dentro da meta do dia. O **X vermelho** indica que o consumo passou da meta. Sem dados de ritmo ou com `icon_pace_dot` desativado, o centro fica vazio e o anel mantém a espessura original.
 
-  ![Estados do ícone: 34% usado e abaixo do ritmo, 68% e acima do ritmo, 92% e além da meta do dia, erro](docs/screenshots/icon-states.png)
+  ![Círculo verde, triângulo amarelo, X vermelho e anel cinza sem símbolo](docs/screenshots/icon-states.png)
 
-  *Da esquerda para a direita: 34% usado e abaixo do ritmo semanal; 68% e acima do ritmo; 92% e além da meta do dia; erro.*
+  *Nos três primeiros exemplos, o anel mostra o mesmo consumo de 52%. Apenas o ritmo semanal muda. O último exemplo mostra um erro de consulta.*
 
 - Tooltip ao passar o mouse: `5h: 34% usado · reseta 16:00 (2h13)`, o uso semanal com o ritmo e a meta do dia (`7d: 44% usado · ritmo 47% · meta hoje 57%`) e quanto você está do ritmo e da meta (`▼ 3 pts abaixo do ritmo · 13 livres hoje`).
-- Ritmo semanal: a cota de 7 dias dividida igualmente dá ~14,3% por dia. **Ritmo** é quanto você teria usado *até agora* gastando por igual (sobe continuamente, ~0,6 ponto por hora); **meta hoje** é quanto você pode ter usado até o *fim do dia* — os dias começam no horário do reset semanal informado pela API (ex.: 02:00 para um reset domingo 02:00). Um ponto no centro do anel resume: verde = abaixo do ritmo, amarelo = acima do ritmo mas dentro da meta de hoje, vermelho = além da meta de hoje.
+- Ritmo semanal: a cota de 7 dias dividida igualmente dá ~14,3% por dia. **Ritmo** é quanto você teria usado *até agora* gastando por igual (sobe continuamente, ~0,6 ponto por hora); **meta hoje** é quanto você pode ter usado até o *fim do dia* — os dias começam no horário do reset semanal informado pela API (ex.: 02:00 para um reset domingo 02:00).
 - Notificações do Windows ao cruzar limiares de uso (padrão: 50%, 80% e 95%) e quando uma nova janela de 5h começa.
 - Menu (clique direito no ícone): atualizar agora, ver gráficos de uso, abrir a página de uso do claude.ai, abrir as configurações, sair.
 - Gráficos de uso do Claude Code numa página local (veja abaixo).
@@ -89,7 +90,7 @@ O arquivo `config.json` fica em `%APPDATA%\claude-usage-tray\` (criado na primei
 | `notify_on_reset` | `true` | Notifica quando uma nova janela de 5h começa |
 | `icon_yellow_at` | `60` | Percentual em que o ícone fica amarelo |
 | `icon_red_at` | `85` | Percentual em que o ícone fica vermelho |
-| `icon_pace_dot` | `true` | Mostra o ponto de ritmo semanal no centro do ícone |
+| `icon_pace_dot` | `true` | Mostra o símbolo de ritmo semanal no centro do ícone |
 | `credentials_path` | `null` | Caminho alternativo para o `.credentials.json` do Claude Code |
 | `session_cookie` | `null` | Cookie `sessionKey` do claude.ai (fallback) |
 | `claude_user_agent` | `"claude-code/2.0.0"` | User-Agent enviado ao endpoint de uso |

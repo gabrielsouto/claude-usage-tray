@@ -9,7 +9,7 @@ pub struct Output {
     pub tooltip: String,
     /// Percent used for the icon; `None` means error (gray icon).
     pub utilization: Option<f64>,
-    /// Weekly pace summary for the icon's dot; `None` without 7d data.
+    /// Weekly pace marker for the icon; `None` without 7d data.
     pub pace: Option<pace::Level>,
     /// (title, body) pairs to show as Windows notifications.
     pub notifications: Vec<(String, String)>,
