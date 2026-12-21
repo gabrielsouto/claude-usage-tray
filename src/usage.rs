@@ -2,6 +2,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use serde_json::Value;
 use std::time::Duration;
 
+use crate::backoff::{parse_retry_after, Backoff};
 use crate::config::Config;
 
 #[derive(Debug, Clone)]
@@ -20,25 +21,124 @@ pub struct Snapshot {
     pub source: &'static str,
 }
 
-/// Fetch usage: Claude Code OAuth credentials first, then the claude.ai
-/// cookie fallback if one is configured.
-pub fn fetch(cfg: &Config) -> Result<Snapshot, String> {
-    let oauth_err = match fetch_oauth(cfg) {
-        Ok(s) => return Ok(s),
-        Err(e) => e,
-    };
-    let has_cookie = cfg
-        .session_cookie
-        .as_deref()
-        .map(str::trim)
-        .is_some_and(|s| !s.is_empty());
-    if has_cookie {
-        match fetch_web(cfg) {
-            Ok(s) => Ok(s),
-            Err(e) => Err(format!("OAuth: {oauth_err} | Web: {e}")),
+#[derive(Debug, Clone, PartialEq)]
+pub enum FetchError {
+    /// HTTP 429; no source will be called again before `retry_at`.
+    RateLimited {
+        retry_at: DateTime<Utc>,
+    },
+    Other(String),
+}
+
+/// Why a single source failed.
+#[derive(Debug)]
+struct SourceError {
+    message: String,
+    rate_limited: bool,
+    retry_after_secs: Option<i64>,
+}
+
+impl From<String> for SourceError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            rate_limited: false,
+            retry_after_secs: None,
         }
-    } else {
-        Err(oauth_err)
+    }
+}
+
+impl From<&str> for SourceError {
+    fn from(message: &str) -> Self {
+        message.to_string().into()
+    }
+}
+
+/// Fetches usage and remembers which sources are rate-limited, so that
+/// neither polling nor "refresh now" calls them before their wait is over.
+pub struct Fetcher {
+    cfg: Config,
+    oauth: Backoff,
+    web: Backoff,
+}
+
+impl Fetcher {
+    pub fn new(cfg: Config) -> Self {
+        Self {
+            cfg,
+            oauth: Backoff::default(),
+            web: Backoff::default(),
+        }
+    }
+
+    /// Claude Code OAuth credentials first, then the claude.ai cookie
+    /// fallback if one is configured.
+    pub fn fetch(&mut self) -> Result<Snapshot, FetchError> {
+        let cfg = &self.cfg;
+        let oauth_err = match guarded(&mut self.oauth, cfg, fetch_oauth) {
+            Ok(s) => return Ok(s),
+            Err(e) => e,
+        };
+        let has_cookie = cfg
+            .session_cookie
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty());
+        if !has_cookie {
+            return Err(oauth_err);
+        }
+        guarded(&mut self.web, cfg, fetch_web).map_err(|web_err| combine(oauth_err, web_err))
+    }
+
+    /// How long to wait before the next poll, given the last result.
+    pub fn next_wait(&self, last: &Result<Snapshot, FetchError>) -> Duration {
+        let poll = Duration::from_secs(self.cfg.poll_interval_secs.max(60));
+        match last {
+            // One extra second so that the wait is over when we wake up.
+            Err(FetchError::RateLimited { retry_at }) => (*retry_at - Utc::now())
+                .to_std()
+                .unwrap_or_default()
+                .saturating_add(Duration::from_secs(1)),
+            _ => poll,
+        }
+    }
+}
+
+/// Calls a source unless it is still rate-limited, and updates its backoff.
+fn guarded(
+    backoff: &mut Backoff,
+    cfg: &Config,
+    call: impl FnOnce(&Config) -> Result<Snapshot, SourceError>,
+) -> Result<Snapshot, FetchError> {
+    if let Some(retry_at) = backoff.blocked_until(Utc::now()) {
+        return Err(FetchError::RateLimited { retry_at });
+    }
+    match call(cfg) {
+        Ok(s) => {
+            backoff.clear();
+            Ok(s)
+        }
+        Err(e) if e.rate_limited => Err(FetchError::RateLimited {
+            retry_at: backoff.limited(Utc::now(), e.retry_after_secs, cfg.poll_interval_secs),
+        }),
+        // Not a 429, but not a success either: keep the hit count.
+        Err(e) => Err(FetchError::Other(e.message)),
+    }
+}
+
+fn combine(oauth: FetchError, web: FetchError) -> FetchError {
+    use FetchError::*;
+    match (oauth, web) {
+        (RateLimited { retry_at: a }, RateLimited { retry_at: b }) => {
+            RateLimited { retry_at: a.min(b) }
+        }
+        (a, b) => {
+            let text = |e| match e {
+                RateLimited { .. } => "HTTP 429".to_string(),
+                Other(m) => m,
+            };
+            Other(format!("OAuth: {} | Web: {}", text(a), text(b)))
+        }
     }
 }
 
@@ -58,7 +158,7 @@ const OAUTH_CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 /// request, so the token on disk is routinely expired between sessions.
 /// We therefore keep our own refreshed copy in the app's config dir — we
 /// never write to Claude Code's file, to avoid racing with the CLI.
-fn fetch_oauth(cfg: &Config) -> Result<Snapshot, String> {
+fn fetch_oauth(cfg: &Config) -> Result<Snapshot, SourceError> {
     let path = cfg.credentials_file();
     let raw = std::fs::read_to_string(&path)
         .map_err(|e| format!("credentials ({}): {e}", path.display()))?;
@@ -87,13 +187,13 @@ fn fetch_oauth(cfg: &Config) -> Result<Snapshot, String> {
         candidates.push(file_token.clone());
     }
 
-    let mut last_err = String::from("no usable token");
+    let mut last_err = SourceError::from("no usable token");
     for token in candidates {
         match call_usage(cfg, &token) {
             Ok(v) => return Ok(snapshot_from(&v, "claude-code")),
             Err(e) => {
                 last_err = e;
-                if !last_err.starts_with("HTTP 401") && !last_err.starts_with("HTTP 403") {
+                if !last_err.message.starts_with("HTTP 401") {
                     return Err(last_err); // network error / 429: refreshing won't help
                 }
             }
@@ -109,21 +209,23 @@ fn fetch_oauth(cfg: &Config) -> Result<Snapshot, String> {
         .chain(file_refresh.map(str::to_string))
         .collect();
     if refreshes.is_empty() {
-        return Err(format!("{last_err}; no refreshToken available"));
+        return Err(format!("{}; no refreshToken available", last_err.message).into());
     }
     let mut refresh_err = String::new();
     for r in refreshes {
         match refresh_token(cfg, &r) {
             Ok(fresh) => return call_usage(cfg, &fresh).map(|v| snapshot_from(&v, "claude-code")),
-            Err(e) => refresh_err = e,
+            Err(e) if e.rate_limited => return Err(e),
+            Err(e) => refresh_err = e.message,
         }
     }
     Err(format!(
         "token expired and refresh failed ({refresh_err}) — open Claude Code once, or set session_cookie"
-    ))
+    )
+    .into())
 }
 
-fn call_usage(cfg: &Config, token: &str) -> Result<Value, String> {
+fn call_usage(cfg: &Config, token: &str) -> Result<Value, SourceError> {
     agent()
         .get("https://api.anthropic.com/api/oauth/usage")
         .set("Authorization", &format!("Bearer {token}"))
@@ -132,7 +234,7 @@ fn call_usage(cfg: &Config, token: &str) -> Result<Value, String> {
         .call()
         .map_err(describe_http)?
         .into_json()
-        .map_err(|e| format!("usage JSON: {e}"))
+        .map_err(|e| format!("usage JSON: {e}").into())
 }
 
 fn token_cache_path() -> std::path::PathBuf {
@@ -168,7 +270,7 @@ fn cached_refresh() -> Option<String> {
 ///
 /// The endpoint must be form-encoded (it can hang on `application/json`)
 /// and is slow — 40–60s responses are normal — hence the long timeout.
-fn refresh_token(cfg: &Config, refresh: &str) -> Result<String, String> {
+fn refresh_token(cfg: &Config, refresh: &str) -> Result<String, SourceError> {
     let v: Value = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(120))
         .build()
@@ -207,7 +309,7 @@ fn refresh_token(cfg: &Config, refresh: &str) -> Result<String, String> {
 }
 
 /// Fallback: claude.ai internal API using the `sessionKey` cookie.
-fn fetch_web(cfg: &Config) -> Result<Snapshot, String> {
+fn fetch_web(cfg: &Config) -> Result<Snapshot, SourceError> {
     let raw = cfg.session_cookie.clone().unwrap_or_default();
     let raw = raw.trim().to_string();
     let cookie = if raw.contains("sessionKey=") {
@@ -255,16 +357,20 @@ fn fetch_web(cfg: &Config) -> Result<Snapshot, String> {
     Ok(snapshot_from(&v, "claude.ai"))
 }
 
-fn describe_http(e: ureq::Error) -> String {
+fn describe_http(e: ureq::Error) -> SourceError {
     match e {
-        ureq::Error::Status(429, _) => {
-            "HTTP 429 (rate limited — try a larger poll_interval_secs)".into()
-        }
+        ureq::Error::Status(429, r) => SourceError {
+            message: "HTTP 429".into(),
+            rate_limited: true,
+            retry_after_secs: r
+                .header("retry-after")
+                .and_then(|v| parse_retry_after(v, Utc::now())),
+        },
         ureq::Error::Status(401, _) | ureq::Error::Status(403, _) => {
             "HTTP 401/403 (token or cookie invalid/expired)".into()
         }
-        ureq::Error::Status(code, _) => format!("HTTP {code}"),
-        ureq::Error::Transport(t) => format!("network: {t}"),
+        ureq::Error::Status(code, _) => format!("HTTP {code}").into(),
+        ureq::Error::Transport(t) => format!("network: {t}").into(),
     }
 }
 
@@ -318,6 +424,43 @@ fn parse_time(v: &Value) -> Option<DateTime<Utc>> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn limited() -> SourceError {
+        let r = ureq::Response::new(429, "Too Many Requests", "").unwrap();
+        describe_http(ureq::Error::Status(429, r))
+    }
+
+    #[test]
+    fn rate_limited_source_is_not_called_again() {
+        let cfg = Config::default();
+        let mut b = Backoff::default();
+        let first = guarded(&mut b, &cfg, |_| Err(limited())).unwrap_err();
+        assert!(matches!(first, FetchError::RateLimited { .. }));
+        // Same deadline, and no second request (e.g. "refresh now").
+        let second = guarded(&mut b, &cfg, |_| panic!("called while blocked")).unwrap_err();
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn waits_for_the_rate_limit_then_returns_to_the_poll_interval() {
+        let f = Fetcher::new(Config::default());
+        let retry_at = Utc::now() + chrono::Duration::minutes(10);
+        let wait = f.next_wait(&Err(FetchError::RateLimited { retry_at }));
+        assert!((595..=601).contains(&wait.as_secs()), "{wait:?}");
+        let wait = f.next_wait(&Err(FetchError::Other("network".into())));
+        assert_eq!(wait.as_secs(), 180);
+    }
+
+    #[test]
+    fn combined_errors() {
+        let at = |m| Utc.with_ymd_and_hms(2026, 12, 21, 20, m, 0).unwrap();
+        let rl = |m| FetchError::RateLimited { retry_at: at(m) };
+        assert_eq!(combine(rl(20), rl(10)), rl(10));
+        assert_eq!(
+            combine(rl(20), FetchError::Other("HTTP 500".into())),
+            FetchError::Other("OAuth: HTTP 429 | Web: HTTP 500".into())
+        );
+    }
 
     #[test]
     fn parses_oauth_shape() {

@@ -3,7 +3,7 @@ use chrono::{DateTime, Local, Utc};
 use crate::config::Config;
 use crate::i18n::{tr, Lang};
 use crate::pace::{self, Pace};
-use crate::usage::Snapshot;
+use crate::usage::{FetchError, Snapshot};
 
 pub struct Output {
     pub tooltip: String,
@@ -19,6 +19,8 @@ pub struct AppState {
     cfg: Config,
     lang: Lang,
     last_util: Option<f64>,
+    /// Last good reading and when it was taken, shown while rate-limited.
+    last_snap: Option<(Snapshot, DateTime<Utc>)>,
 }
 
 impl AppState {
@@ -28,18 +30,74 @@ impl AppState {
             cfg,
             lang,
             last_util: None,
+            last_snap: None,
         }
     }
 
-    pub fn apply(&mut self, res: Result<Snapshot, String>) -> Output {
+    pub fn apply(&mut self, res: Result<Snapshot, FetchError>) -> Output {
         match res {
-            Err(e) => Output {
-                tooltip: truncate(&format!("Claude: {}\n{e}", tr(self.lang, "error")), 126),
-                utilization: None,
-                pace: None,
-                notifications: Vec::new(),
-            },
-            Ok(snap) => self.apply_ok(&snap),
+            Err(FetchError::RateLimited { retry_at }) => self.rate_limited(retry_at, Utc::now()),
+            Err(FetchError::Other(e)) => {
+                self.error(&format!("Claude: {}\n{e}", tr(self.lang, "error")))
+            }
+            Ok(snap) => {
+                let out = self.apply_ok(&snap);
+                self.last_snap = Some((snap, Utc::now()));
+                out
+            }
+        }
+    }
+
+    fn error(&self, tooltip: &str) -> Output {
+        Output {
+            tooltip: truncate(tooltip, 126),
+            utilization: None,
+            pace: None,
+            notifications: Vec::new(),
+        }
+    }
+
+    /// A 429 says nothing about the usage itself, so keep showing the last
+    /// reading, with its time, for as long as its 5h window lasts.
+    fn rate_limited(&self, retry_at: DateTime<Utc>, now: DateTime<Utc>) -> Output {
+        let lang = self.lang;
+        let retry = format!("{} {}", tr(lang, "next_try"), fmt_time(retry_at));
+        let last = self.last_snap.as_ref().and_then(|(snap, taken)| {
+            let util = snap.five_hour.as_ref().map_or(0.0, |w| w.utilization);
+            let resets = snap.five_hour.as_ref().and_then(|w| w.resets_at);
+            // An idle window has no reset time; trust it for an hour.
+            let valid_until = resets.unwrap_or(*taken + chrono::Duration::hours(1));
+            (valid_until > now).then_some((snap, taken, util, resets))
+        });
+        let Some((snap, taken, util, resets)) = last else {
+            return self.error(&format!("Claude: {}\n{retry}", tr(lang, "rate_limited")));
+        };
+        let mut lines = vec![format!("5h: {util:.0}% {}", tr(lang, "used"))];
+        if let Some(r) = resets {
+            lines[0].push_str(&format!(
+                " · {} {}",
+                tr(lang, "resets"),
+                fmt_reset_from(r, now)
+            ));
+        }
+        let mut level = None;
+        if let Some(w) = &snap.seven_day {
+            if w.resets_at.map_or(true, |r| r > now) {
+                level = Some(pace::compute(w.utilization, w.resets_at, now).level());
+                lines.push(format!("7d: {:.0}% {}", w.utilization, tr(lang, "used")));
+            }
+        }
+        lines.push(format!(
+            "{} {} (HTTP 429)",
+            tr(lang, "data_from"),
+            fmt_time(*taken)
+        ));
+        lines.push(retry);
+        Output {
+            tooltip: truncate(&lines.join("\n"), 126),
+            utilization: Some(util),
+            pace: level,
+            notifications: Vec::new(),
         }
     }
 
@@ -148,6 +206,10 @@ fn threshold_text(lang: Lang, util: f64, snap: &Snapshot) -> String {
     }
 }
 
+fn fmt_time(at: DateTime<Utc>) -> String {
+    at.with_timezone(&Local).format("%H:%M").to_string()
+}
+
 /// "16:00 (2h13)" — local reset time plus time remaining.
 pub fn fmt_reset(at: DateTime<Utc>) -> String {
     fmt_reset_from(at, Utc::now())
@@ -179,7 +241,7 @@ mod tests {
     use crate::usage::WindowUsage;
     use chrono::TimeZone;
 
-    fn snap(util: f64) -> Result<Snapshot, String> {
+    fn snap(util: f64) -> Result<Snapshot, FetchError> {
         Ok(Snapshot {
             five_hour: Some(WindowUsage {
                 utilization: util,
@@ -239,9 +301,74 @@ mod tests {
     #[test]
     fn error_gives_gray_icon_and_message() {
         let mut st = state();
-        let out = st.apply(Err("HTTP 429".into()));
+        let out = st.apply(Err(FetchError::Other("HTTP 500".into())));
         assert!(out.utilization.is_none());
-        assert!(out.tooltip.contains("429"));
+        assert!(out.tooltip.contains("500"));
+    }
+
+    #[test]
+    fn rate_limit_keeps_last_reading_until_its_window_ends() {
+        for lang in ["pt", "en"] {
+            let mut st = AppState::new(Config {
+                language: lang.into(),
+                ..Default::default()
+            });
+            let now = Utc::now();
+            let resets = now + chrono::Duration::hours(3);
+            st.apply(Ok(Snapshot {
+                five_hour: Some(WindowUsage {
+                    utilization: 100.0,
+                    resets_at: Some(resets),
+                }),
+                seven_day: Some(WindowUsage {
+                    utilization: 100.0,
+                    resets_at: Some(now + chrono::Duration::hours(50)),
+                }),
+                source: "test",
+            }));
+            let retry_at = now + chrono::Duration::minutes(5);
+            let out = st.rate_limited(retry_at, now);
+            assert_eq!(out.utilization, Some(100.0));
+            assert!(out.pace.is_some());
+            assert!(out.notifications.is_empty());
+            assert!(out.tooltip.contains("HTTP 429"), "{}", out.tooltip);
+            assert!(
+                out.tooltip.ends_with(&fmt_time(retry_at)),
+                "{}",
+                out.tooltip
+            );
+
+            // The 5h window is over: the old percentage no longer holds.
+            let out = st.rate_limited(retry_at, resets);
+            assert!(out.utilization.is_none());
+            assert!(out.tooltip.contains("429"), "{}", out.tooltip);
+        }
+    }
+
+    #[test]
+    fn rate_limit_keeps_an_idle_reading_for_an_hour() {
+        let mut st = state();
+        st.apply(Ok(Snapshot {
+            five_hour: None,
+            seven_day: None,
+            source: "test",
+        }));
+        let now = Utc::now();
+        assert_eq!(st.rate_limited(now, now).utilization, Some(0.0));
+        let later = now + chrono::Duration::minutes(61);
+        assert!(st.rate_limited(later, later).utilization.is_none());
+    }
+
+    #[test]
+    fn rate_limit_without_a_reading_is_gray_and_says_when_it_retries() {
+        let retry_at = Utc::now() + chrono::Duration::minutes(5);
+        let out = state().apply(Err(FetchError::RateLimited { retry_at }));
+        assert!(out.utilization.is_none());
+        assert!(
+            out.tooltip.ends_with(&fmt_time(retry_at)),
+            "{}",
+            out.tooltip
+        );
     }
 
     #[test]

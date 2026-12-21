@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod backoff;
 mod config;
 mod history;
 mod i18n;
@@ -47,6 +48,6 @@ fn main() {
     }
     let cfg = config::Config::load();
     let mut st = state::AppState::new(cfg.clone());
-    let out = st.apply(usage::fetch(&cfg));
+    let out = st.apply(usage::Fetcher::new(cfg).fetch());
     println!("{}", out.tooltip);
 }
