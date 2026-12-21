@@ -1,6 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
-use std::time::Duration;
 
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -15,7 +14,7 @@ use crate::{history, icon, notify, usage};
 
 enum UserEvent {
     Menu(MenuEvent),
-    Usage(Result<usage::Snapshot, String>),
+    Usage(Result<usage::Snapshot, usage::FetchError>),
 }
 
 pub fn run() {
@@ -50,14 +49,18 @@ pub fn run() {
     // refresh, dropping it ends the thread at the next tick.
     let (wake_tx, wake_rx) = mpsc::channel::<()>();
     {
-        let cfg = cfg.clone();
+        let mut fetcher = usage::Fetcher::new(cfg.clone());
         let proxy = event_loop.create_proxy();
         std::thread::spawn(move || loop {
-            let res = usage::fetch(&cfg);
+            let res = fetcher.fetch();
+            let wait = fetcher.next_wait(&res);
             if proxy.send_event(UserEvent::Usage(res)).is_err() {
                 break; // event loop is gone
             }
-            let _ = wake_rx.recv_timeout(Duration::from_secs(cfg.poll_interval_secs.max(60)));
+            // Refresh clicks made during the fetch were served by it; without
+            // this, each one would trigger another request right away.
+            while wake_rx.try_recv().is_ok() {}
+            let _ = wake_rx.recv_timeout(wait);
         });
     }
 

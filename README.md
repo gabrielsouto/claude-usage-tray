@@ -100,7 +100,7 @@ O arquivo `config.json` fica em `%APPDATA%\claude-usage-tray\` (criado na primei
 
 - **Ícone cinza com "credentials (...)" no tooltip** — o Claude Code não está instalado/logado nesta máquina. Configure o `session_cookie` ou instale o Claude Code.
 - **"token expired and refresh failed"** — a renovação automática não passou (a Anthropic pode bloquear requisições que não vêm de navegador). Configure o `session_cookie`, que é a alternativa que não depende do Claude Code, ou abra o Claude Code uma vez.
-- **HTTP 429** — aumente o `poll_interval_secs`.
+- **HTTP 429** — a Anthropic limitou as consultas de uso por um tempo; não é a sua cota do Claude. O app espera sozinho (5, 10, 20 e depois 30 minutos, ou mais se o servidor pedir) e, enquanto isso, mostra o último valor lido e o horário da próxima tentativa. "Atualizar agora" não consulta antes desse horário. Se acontecer com frequência, aumente o `poll_interval_secs`.
 - **HTTP 401/403** — token ou cookie expirado/inválido.
 - As notificações aparecem com o nome "Windows PowerShell" — é uma limitação de apps sem instalador registrado no Windows.
 
@@ -117,6 +117,8 @@ Windows tray app that shows how much of your Claude 5-hour usage window you've u
 **Install:** grab `claude-usage-tray.exe` from [Releases](../../releases), or build with `cargo build --release`. To start with Windows, drop a shortcut into `shell:startup`.
 
 **Configure:** `%APPDATA%\claude-usage-tray\config.json` (see the table above — field names are self-explanatory). Restart the app after editing.
+
+**HTTP 429:** Anthropic is limiting usage lookups for a while; it is not your Claude quota. The app backs off by itself (5, 10, 20, then 30 minutes, or longer if the server asks), keeps showing the last reading and tells you when it will try again. If it happens often, raise `poll_interval_secs`.
 
 ## Licença / License
 
